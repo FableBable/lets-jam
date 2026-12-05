@@ -21,7 +21,7 @@ export type TrackId = 'voice' | 'drums' | 'keys';
 export const TRACK_META: Record<TrackId, { no: string; name: string; sub: string; color: string }> = {
   voice: { no: '01', name: 'Voice', sub: 'You', color: 'var(--ui-accent)' },
   drums: { no: '02', name: 'Drums', sub: 'Sleigh shuffle', color: 'var(--ui-warn)' },
-  keys: { no: '03', name: 'Keys', sub: 'Sam, live', color: 'var(--ui-success)' },
+  keys: { no: '03', name: 'Keys', sub: 'Ed, live', color: 'var(--ui-success)' },
 };
 
 export interface Chord {
@@ -172,3 +172,6 @@ export const fmtTime = (sec: number): string => {
   const s = sec - m * 60;
   return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
 };
+
+/** Ed's keys: a G chord only, an octave above the old voicing (G4 B4 D4+), no chord changes. */
+export const ED_G: Chord = { bar: 1, name: 'G', notes: [67, 71, 74] };

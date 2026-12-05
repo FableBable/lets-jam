@@ -169,7 +169,7 @@ export function TopBar() {
       <div className="lj-tb-right">
         <button className={`lj-tb-btn lj-tb-invite${friend === 'joined' ? ' is-joined' : ''}`} disabled={friend !== 'none'} onClick={() => actions.inviteFriend()}>
           {friend === 'joined' ? <span className="lj-tb-live" /> : <UserPlus size={16} strokeWidth={SW} />}
-          {friend === 'calling' ? 'Calling' : friend === 'joined' ? 'Sam is here' : 'Invite friend'}
+          {friend === 'calling' ? 'Calling' : friend === 'joined' ? 'Ed is here' : 'Invite friend'}
         </button>
         <span className="lj-tb-badge lj-tb-optional">Powered by Gemini Live</span>
       </div>

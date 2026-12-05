@@ -23,7 +23,7 @@ function KeysLabel() {
   }
   return (
     <div className="lj-bp-label">
-      <span className="lj-live-dot" /><b>Sam is playing</b>
+      <span className="lj-live-dot" /><b>Ed is playing</b>
       <ChordName state={state} />
     </div>
   );

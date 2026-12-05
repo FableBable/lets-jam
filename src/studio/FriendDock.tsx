@@ -12,9 +12,9 @@ function Message({ m }: { m: ChatMsg }) {
   const band = m.from === 'band';
   return (
     <div className="lj-msg lj-msg--them">
-      <span className="lj-msg__avatar">{band ? <Icon name="sparkle" size={12} /> : <Monogram id="sam" name="Sam" size={18} />}</span>
+      <span className="lj-msg__avatar">{band ? <Icon name="sparkle" size={12} /> : <Monogram id="ed" name="Ed" size={18} />}</span>
       <div className="lj-msg__col">
-        <span className="lj-msg__name">{band ? 'Bandleader' : 'Sam'}</span>
+        <span className="lj-msg__name">{band ? 'Bandleader' : 'Ed'}</span>
         <div className="lj-msg__bubble">{m.text}</div>
         {band && m.tool && (
           <div className="lj-msg__tool"><code>{m.tool}</code><span>Gemini Live</span></div>
@@ -75,8 +75,8 @@ export function FriendDock() {
         )}
         {state.friend === 'calling' && (
           <div className="lj-calling">
-            <span className="lj-calling__ring"><i /><i /><Monogram id="sam" name="Sam" size={56} /></span>
-            <strong>Calling Sam</strong>
+            <span className="lj-calling__ring"><i /><i /><Monogram id="ed" name="Ed" size={56} /></span>
+            <strong>Calling Ed</strong>
           </div>
         )}
         {joined && <FriendVideo camOn={cam} />}

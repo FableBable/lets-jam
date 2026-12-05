@@ -93,7 +93,7 @@ export function Sidebar() {
         <Group label="Band" open={open}>
           <Row open={open} icon={<Mic {...ICON} />} label="You, voice" />
           <Row open={open} icon={<Drum {...ICON} />} label="Drums" dim={state.drumsStart === null} add={state.drumsStart === null} onClick={state.drumsStart === null ? () => actions.addDrums() : undefined} />
-          <Row open={open} icon={<Piano {...ICON} />} label="Sam, keys" dim={!joined} live={joined ? 'live' : undefined} />
+          <Row open={open} icon={<Piano {...ICON} />} label="Ed, keys" dim={!joined} live={joined ? 'live' : undefined} />
           <Row open={open} icon={<UserPlus {...ICON} />} label="Invite friend" disabled={state.friend !== 'none'} onClick={() => actions.inviteFriend()} />
         </Group>
       </nav>

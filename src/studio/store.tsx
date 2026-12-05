@@ -18,7 +18,7 @@ export interface TrackMix { muted: boolean; solo: boolean; volume: number; pan: 
 
 export interface ChatMsg {
   id: string;
-  from: 'me' | 'sam' | 'band';
+  from: 'me' | 'ed' | 'band';
   text: string;
   /** Tool call shown under a bandleader message, e.g. "add_drums()". */
   tool?: string;
@@ -133,7 +133,7 @@ const nextDownbeat = (beat: number): number => (beat < 0 ? 0 : Math.ceil((beat +
 let msgSeq = 1;
 const msg = (from: ChatMsg['from'], text: string, tool?: string): ChatMsg => ({ id: `m${msgSeq++}`, from, text, tool, at: Date.now() });
 
-const SAM_REPLIES = ['Sounds good, keep going.', 'Nice. Take it from the top?', 'I will hold the chords, you lead.', 'Love it.'];
+const ED_REPLIES = ['Sounds good, keep going.', 'Nice. Take it from the top?', 'I will hold the chords, you lead.', 'Love it.'];
 
 export function JamProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<JamState>(initial);
@@ -225,7 +225,7 @@ export function JamProvider({ children }: { children: ReactNode }) {
           // Friend-led take: the band plays the intro, the key is already set, the singer comes in after it.
           arming: false, phase: 'recording', locked: true, key: c.key ?? KEY_NAMES[(7 + c.transpose + 12) % 12], takeBeats: 0, pitchFix: 'off',
           drumsStart: 0, keysStart: BEATS_PER_BAR,
-          chat: [...c.chat, msg('band', `Drums first, Sam on keys from bar 2. You sing from bar ${c.introBeats / BEATS_PER_BAR + 1}.`, 'band_intro()')],
+          chat: [...c.chat, msg('band', `Drums first, Ed on keys from bar 2. You sing from bar ${c.introBeats / BEATS_PER_BAR + 1}.`, 'band_intro()')],
         } : {
           arming: false, phase: 'recording', locked: false, key: null, takeBeats: 0, pitchFix: 'off',
           // Anything already in the band plays from the top of the new take.
@@ -291,20 +291,20 @@ export function JamProvider({ children }: { children: ReactNode }) {
       if (stateRef.current.friend !== 'none') return;
       patch({ friend: 'calling', dockOpen: true });
       later(1800, () => {
-        // Calling Sam starts a fresh project that Sam's band leads: drums, then keys, then the singer.
+        // Calling Ed starts a fresh project that Ed's band leads: drums, then keys, then the singer.
         engine.clear();
         beatRef.current = 0; setBeat(0);
         patch((c) => ({
           friend: 'joined', phase: 'idle', locked: false, key: null, transpose: 0, arming: false, takeBeats: 0, pitchFix: 'off', mix: freshMix(),
           drumsStart: 0, keysStart: BEATS_PER_BAR, introBeats: INTRO_BEATS,
           chat: [...c.chat,
-            msg('band', 'Sam joined on keys. New project: Jingle Jam with Sam.', 'new_project("Jingle Jam with Sam")'),
-            msg('band', 'Press record. Drums start, Sam comes in on keys, then you sing.', 'band_intro()')],
+            msg('band', 'Ed joined on keys. New project: Jingle Jam with Ed.', 'new_project("Jingle Jam with Ed")'),
+            msg('band', 'Press record. Drums start, Ed comes in on keys, then you sing.', 'band_intro()')],
         }));
-        later(900, () => say(msg('sam', 'Hey! I will play you in. Sing after my two bars.')));
+        later(900, () => say(msg('ed', 'Hey! I will play you in. Sing after my two bars.')));
       });
     },
-    endCall() { patch((s) => ({ friend: 'none', keysStart: null, introBeats: 0, chat: [...s.chat, msg('band', 'Sam left the call.')] })); },
+    endCall() { patch((s) => ({ friend: 'none', keysStart: null, introBeats: 0, chat: [...s.chat, msg('band', 'Ed left the call.')] })); },
     fixPitch() {
       const s = stateRef.current;
       if (s.takeBeats <= 0 || s.pitchFix === 'working') return;
@@ -322,7 +322,7 @@ export function JamProvider({ children }: { children: ReactNode }) {
       const t = text.trim();
       if (!t) return;
       say(msg('me', t));
-      if (stateRef.current.friend === 'joined') later(1000, () => say(msg('sam', SAM_REPLIES[msgSeq % SAM_REPLIES.length])));
+      if (stateRef.current.friend === 'joined') later(1000, () => say(msg('ed', ED_REPLIES[msgSeq % ED_REPLIES.length])));
     },
     toggleSidebar() { patch((s) => ({ sidebarOpen: !s.sidebarOpen })); },
     setView(v) { patch({ view: v }); },

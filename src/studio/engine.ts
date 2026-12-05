@@ -7,7 +7,7 @@ import { MicCapture, PEAK_RATE } from './audio/capture';
 import { detectKey, type KeyResult } from './audio/key';
 import { synthVoice } from './audio/synthVoice';
 import { PIANO_ROOTS, pianoSample } from './audio/piano';
-import { BEATS_PER_BAR, CHORDS, COUNT_IN_BEATS, DRUM_GROOVE, chordAtBeat, transposeChord, type TrackId } from './song';
+import { BEATS_PER_BAR, CHORDS, COUNT_IN_BEATS, DRUM_GROOVE, ED_G, chordAtBeat, transposeChord, type TrackId } from './song';
 
 /** What the scheduler needs to know at the moment a step is due. Read fresh for every step. */
 export interface EngineGate {
@@ -62,7 +62,7 @@ function makeKit(): Kit {
     m.volume.value = vol;
     return m;
   };
-  // Sam's keyboard: a soft piano with a little room around it.
+  // Ed's keyboard: a soft piano with a little room around it.
   const raw = Tone.getContext().rawContext;
   const urls: Record<string, AudioBuffer> = {};
   for (const m of PIANO_ROOTS) {
@@ -196,7 +196,8 @@ class JamEngine {
     }
 
     if (g.keysStart !== null && beat >= g.keysStart && mod(step, 8) === 0) {
-      const c = chordAtBeat(beat, g.transpose, g.introBeats);
+      // Ed plays G all the way through: no C or other chord changes.
+      const c = chordAtBeat(beat, g.transpose, g.introBeats) ? ED_G : null;
       if (c) {
         const len = this.spb * 1.5;
         // Rolled very slightly, like fingers landing on the keys.

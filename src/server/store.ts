@@ -127,7 +127,7 @@ function createSeededRoom(roomId: string): RoomState {
     },
     {
       id: 'member-sam',
-      name: 'Sam',
+      name: 'Ed',
       part: 'guitar',
       status: 'approved',
       isSample: true,

@@ -4,7 +4,7 @@ import { Icon } from '../ui';
 import { engine, wavePeak } from './engine';
 import { useBeat, useJam, trackAudible, trackExtent, trackPresent } from './store';
 import {
-  BAR_W, BEATS_PER_BAR, chordsFor, DRUM_GROOVE, LOCK_BEAT, MELODY, RULER_H, TAKE_BARS, TAKE_BEATS,
+  BAR_W, BEATS_PER_BAR, chordsFor, ED_G, DRUM_GROOVE, LOCK_BEAT, MELODY, RULER_H, TAKE_BARS, TAKE_BEATS,
   TIMELINE_BARS, TRACKLIST_W, TRACK_H, TRACK_META, type TrackId,
 } from './song';
 import './tracks.css';
@@ -15,7 +15,7 @@ const takeW = (intro: number) => (TAKE_BEATS + intro) * BEAT_W;
 const REG_H = TRACK_H - 16;
 const TAB_H = 18;
 const MID = TAB_H + (REG_H - TAB_H) / 2;
-const REGION_NAME: Record<TrackId, string> = { voice: 'Take 1', drums: TRACK_META.drums.sub, keys: 'Sam, keys' };
+const REGION_NAME: Record<TrackId, string> = { voice: 'Take 1', drums: TRACK_META.drums.sub, keys: 'Ed, keys' };
 const stripe = (c: string) => ({ '--c': c }) as CSSProperties;
 
 /* ---------- left column ---------- */
@@ -135,7 +135,7 @@ function Ruler() {
       {Array.from({ length: TIMELINE_BARS }, (_, i) => <span key={i} className="lj-bar" style={{ left: i * BAR_W, width: BAR_W }}>{i + 1}</span>)}
       {intro > 0 && (
         <>
-          <div className="lj-intro" style={{ width: intro * BEAT_W }}>Intro: drums, then Sam on keys</div>
+          <div className="lj-intro" style={{ width: intro * BEAT_W }}>Intro: drums, then Ed on keys</div>
           <div className="lj-enter" style={{ left: intro * BEAT_W }}>You sing</div>
         </>
       )}
@@ -201,16 +201,16 @@ const DrumHits = memo(function DrumHits({ intro }: { intro: number }) {
 });
 
 const KeysRoll = memo(function KeysRoll({ transpose, intro, keysStart }: { transpose: number; intro: number; keysStart: number }) {
-  const song = useMemo(() => chordsFor(transpose), [transpose]);
+  const song = useMemo(() => chordsFor(transpose).map((c) => ({ ...c, name: ED_G.name, notes: ED_G.notes })), [transpose]);
   const ib = intro / BEATS_PER_BAR;
-  // Intro bars where Sam comes in before the singer: G.
+  // Intro bars where Ed comes in before the singer: G.
   const vamp = useMemo(() => {
     const out: typeof song = [];
     for (let b = Math.floor(keysStart / BEATS_PER_BAR); b < ib; b++) out.push({ ...song[0], bar: b - ib + 1 });
     return out;
   }, [song, ib, keysStart]);
   const chords = intro > 0 ? [...vamp, ...song] : song;
-  const lo = 48; const hi = 69; const top = TAB_H + 10; const h = REG_H - top - 8;
+  const lo = 60; const hi = 79; const top = TAB_H + 10; const h = REG_H - top - 8;
   const ny = (m: number) => top + (1 - (m - lo) / (hi - lo)) * h;
   return (
     <svg className="lj-art" width={takeW(intro)} height={REG_H}>
@@ -280,7 +280,7 @@ function Lane({ id, selected, onSelect }: { id: TrackId; selected: boolean; onSe
               <button type="button" className="lj-ghost" onClick={(e) => { e.stopPropagation(); actions.record({ demo: true }); }}>Use the demo voice</button>
             </div>
           ) : state.introBeats > 0 ? (
-            <div><b>Press record. Drums start, then Sam plays the keys</b><small>You sing from bar {state.introBeats / BEATS_PER_BAR + 1}</small></div>
+            <div><b>Press record. Drums start, then Ed plays the keys</b><small>You sing from bar {state.introBeats / BEATS_PER_BAR + 1}</small></div>
           ) : (
             <div><b>Press record, then sing Jingle Bells</b><small>Follow the metronome</small></div>
           )}
@@ -324,7 +324,7 @@ export function Tracks() {
               )}
               {friendAbsent && (
                 <button type="button" className="lj-ghost" disabled={state.friend === 'calling'} onClick={() => actions.inviteFriend()}>
-                  <Plus size={14} strokeWidth={1.75} /> {state.friend === 'calling' ? 'Calling Sam' : 'Invite friend'}
+                  <Plus size={14} strokeWidth={1.75} /> {state.friend === 'calling' ? 'Calling Ed' : 'Invite friend'}
                 </button>
               )}
             </div>

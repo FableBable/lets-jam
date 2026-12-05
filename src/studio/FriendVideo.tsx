@@ -1,6 +1,6 @@
 import { Monogram, Icon } from '../ui';
 import { useBeat, useJam, trackAudible } from './store';
-import { chordAtBeat, TRACK_META } from './song';
+import { chordAtBeat, ED_G, TRACK_META } from './song';
 import { Music } from 'lucide-react';
 
 const WHITE_KEYS = 14;
@@ -64,14 +64,15 @@ function LiveLayer() {
   const playing = state.phase === 'recording' || state.phase === 'playing';
   const sounding = state.keysStart !== null && playing && beat >= state.keysStart && trackAudible(state, 'keys');
   const pressed = sounding && beat % 2 < 0.35;
-  const chord = sounding ? chordAtBeat(beat, state.transpose, state.introBeats) : null;
+  const chord = sounding && chordAtBeat(beat, state.transpose, state.introBeats) ? ED_G : null;
   const inIntro = playing && state.introBeats > 0 && beat < state.introBeats;
   return (
     <>
       <Scene pressed={pressed} sounding={sounding} />
       <div className="lj-vid__name">
         <Music size={12} strokeWidth={1.75} />
-        <span>Sam</span>
+        <span>Ed</span>
+        <span className="lj-vid__chord">Cartoon · Simulated</span>
         {inIntro && <span className="lj-vid__chord">Intro · you're in on bar {Math.floor(state.introBeats / 4) + 1}</span>}
         {chord && <span className="lj-vid__chord">playing {chord.name}</span>}
       </div>

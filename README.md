@@ -7,8 +7,8 @@ A jam room in the browser, built for a Gemini hackathon. Sing "Jingle Bells", ad
 1. Open the studio. There is one track, **Voice**. Wear headphones.
 2. Press **record** and sing to the metronome. Your waveform draws live and the key is heard after two bars.
 3. Press **Add drums**: they join on the next bar.
-4. Press **Invite friend**. Sam joins the call and a new project starts.
-5. Press **record**: drums play bar 1, Sam's keys come in on bar 2, and you sing from bar 3.
+4. Press **Invite friend**. Ed joins the call and a new project starts.
+5. Press **record**: drums play bar 1, Ed's keys come in on bar 2, and you sing from bar 3.
 6. Press **stop**, then **play**, and mix the tracks with mute, solo and volume.
 
 No microphone? Open the app with `?demo` on the end of the address to record a built-in stand-in singer.

@@ -27,9 +27,9 @@
 .lj-scene__plant { fill: var(--ui-success); opacity: 0.75; }
 .lj-scene__plant--b { fill: var(--ui-warn); }
 .lj-scene__skin { fill: #f3c3a4; }
-.lj-scene__hair { fill: #2f2320; }
-.lj-scene__beard { fill: #3a2b26; opacity: 0.75; }
-.lj-scene__brow { fill: none; stroke: #241b18; stroke-width: 2.4; stroke-linecap: round; }
+.lj-scene__hair { fill: #c8552b; }
+.lj-scene__beard { fill: #b5502a; opacity: 0.8; }
+.lj-scene__brow { fill: none; stroke: #9c4322; stroke-width: 2.4; stroke-linecap: round; }
 .lj-scene__glasses { fill: none; stroke: #33241c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .lj-scene__shine { fill: #fff; }
 .lj-scene__cheek { fill: #e8806a; opacity: 0.45; }
