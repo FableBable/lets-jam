@@ -45,6 +45,7 @@ export function useRoom() {
   const [activePart, setActivePartState] = useState<BandPart>('alto');
   const [memberName, setMemberNameState] = useState<string>('You');
   const patchQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingPatchCountRef = useRef<number>(0);
 
   const fetchRoom = useCallback(async (): Promise<RoomState | null> => {
     try {
@@ -55,6 +56,13 @@ export function useRoom() {
       const data = await res.json();
       const loaded: RoomState = data.room ?? data;
       setRoom(loaded);
+      const you = loaded.members.find((m) => m.id === 'member-you');
+      if (you) {
+        setActivePartState(you.part);
+        if (you.name) {
+          setMemberNameState(you.name);
+        }
+      }
       setError(null);
       return loaded;
     } catch (err) {
@@ -115,6 +123,8 @@ export function useRoom() {
         };
       });
 
+      pendingPatchCountRef.current += 1;
+
       const runPatch = async (): Promise<RoomState | null> => {
         try {
           const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
@@ -127,11 +137,15 @@ export function useRoom() {
           }
           const data = await res.json();
           const updated: RoomState = data.room ?? data;
-          setRoom(updated);
+          if (pendingPatchCountRef.current <= 1) {
+            setRoom(updated);
+          }
           return updated;
         } catch (err) {
           console.warn('patchRoom failed:', err);
           return null;
+        } finally {
+          pendingPatchCountRef.current = Math.max(0, pendingPatchCountRef.current - 1);
         }
       };
 

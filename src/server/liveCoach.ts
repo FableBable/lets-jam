@@ -218,15 +218,21 @@ function normalizeToolCall(
       ? Math.max(-6, Math.min(6, Math.round(semitones)))
       : ctx.keySemitones;
   } else if (rawName === 'loop_section') {
-    const s = Math.max(1, Math.min(JINGLE_BELLS_SONG.totalBars, Math.round(Number(args.start_bar) || 1)));
+    const rawStart = args.start_bar ?? args.startBar;
+    const rawEnd = args.end_bar ?? args.endBar;
+    const s = Math.max(1, Math.min(JINGLE_BELLS_SONG.totalBars, Math.round(Number(rawStart) || 1)));
     const e = Math.max(
       s,
-      Math.min(JINGLE_BELLS_SONG.totalBars, Math.round(Number(args.end_bar) || JINGLE_BELLS_SONG.totalBars)),
+      Math.min(JINGLE_BELLS_SONG.totalBars, Math.round(Number(rawEnd) || JINGLE_BELLS_SONG.totalBars)),
     );
+    delete args.startBar;
+    delete args.endBar;
     args.start_bar = s;
     args.end_bar = e;
   } else if (rawName === 'review_take' || rawName === 'submit_take') {
-    const takeId = String(args.take_id ?? ctx.latestTakeId ?? '').trim();
+    const rawTakeId = args.take_id ?? args.takeId ?? ctx.latestTakeId ?? '';
+    const takeId = String(rawTakeId).trim();
+    delete args.takeId;
     args.take_id = takeId || ctx.latestTakeId || '';
   }
 
@@ -561,6 +567,14 @@ interface LiveSessionLike {
   close(): void;
 }
 
+function mergeTranscriptChunk(existing: string, incoming: string): string {
+  if (!incoming) return existing;
+  if (!existing) return incoming;
+  // Some Live models emit cumulative prefixes, others emit incremental delta chunks
+  if (incoming.startsWith(existing)) return incoming;
+  return `${existing}${incoming}`;
+}
+
 /**
  * Bridges a browser WebSocket (`/ws/live?roomId=...`) to Gemini 4 Live (`gemini-4-live`)
  * with native audio streaming, true barge-in interruption handling, transcripts,
@@ -568,14 +582,64 @@ interface LiveSessionLike {
  * or Live session cannot connect.
  */
 export async function attachLiveCoachSocket(ws: WebSocket, roomId: string): Promise<void> {
-  let ctx = await resolveContext(roomId);
+  let ctx: CoachContext = {
+    roomId,
+    activePart: 'alto',
+    bpm: JINGLE_BELLS_SONG.defaultBpm,
+    keySemitones: 0,
+    loopStartBar: null,
+    loopEndBar: null,
+  };
+  const earlyContext: Partial<CoachContext> = {};
+  let hasEarlyContext = false;
   let session: LiveSessionLike | null = null;
   let closed = false;
+  let ready = false;
+  const queuedFrames: LiveClientFrame[] = [];
   const answeredToolCallIds = new Set<string>();
   const pendingTimeouts = new Map<string, NodeJS.Timeout>();
 
+  // Per-turn transcript buffers so streaming chunks always flush cleanly as final:true
+  let pendingUserTranscript = '';
+  let pendingCoachTranscript = '';
+
+  const flushTranscript = (role: 'user' | 'coach') => {
+    if (role === 'user') {
+      const text = pendingUserTranscript.trim();
+      pendingUserTranscript = '';
+      if (text && !closed) {
+        sendFrame(ws, { type: 'transcript', role: 'user', text, final: true });
+      }
+    } else {
+      const text = pendingCoachTranscript.trim();
+      pendingCoachTranscript = '';
+      if (text && !closed) {
+        sendFrame(ws, { type: 'transcript', role: 'coach', text, final: true });
+      }
+    }
+  };
+
+  const applyContextFrame = (frame: Extract<LiveClientFrame, { type: 'context' }>) => {
+    const patch: Partial<CoachContext> = {
+      roomId: frame.roomId || ctx.roomId,
+      activePart: frame.activePart || ctx.activePart,
+      bpm: frame.bpm || ctx.bpm,
+      keySemitones: Number.isFinite(frame.keySemitones) ? frame.keySemitones : ctx.keySemitones,
+      loopStartBar: frame.loopStartBar,
+      loopEndBar: frame.loopEndBar,
+      latestTakeId: frame.latestTakeId ?? ctx.latestTakeId,
+      latestTakeLabel: frame.latestTakeLabel ?? ctx.latestTakeLabel,
+    };
+    ctx = { ...ctx, ...patch };
+    if (!ready) {
+      Object.assign(earlyContext, patch);
+      hasEarlyContext = true;
+    }
+  };
+
   const cleanup = () => {
     closed = true;
+    queuedFrames.length = 0;
     for (const timer of pendingTimeouts.values()) {
       clearTimeout(timer);
     }
@@ -589,9 +653,6 @@ export async function attachLiveCoachSocket(ws: WebSocket, roomId: string): Prom
       session = null;
     }
   };
-
-  ws.on('close', cleanup);
-  ws.on('error', cleanup);
 
   const sendToolResponseOnce = (id: string, name: string, response: Record<string, unknown>) => {
     if (!session || answeredToolCallIds.has(id)) return;
@@ -610,195 +671,11 @@ export async function attachLiveCoachSocket(ws: WebSocket, roomId: string): Prom
     }
   };
 
-  const apiKey = getGeminiApiKey();
-  const primaryLiveModel = process.env.GEMINI_LIVE_MODEL?.trim() || 'gemini-4-live';
-  const liveCandidates = Array.from(
-    new Set([primaryLiveModel, 'gemini-2.5-flash-native-audio-preview-12-2025']),
-  );
-
-  if (apiKey) {
-    const ai = new GoogleGenAI({ apiKey });
-
-    for (const liveModel of liveCandidates) {
-      if (closed) return;
-      try {
-        const liveConfig = {
-          responseModalities: [Modality.AUDIO],
-          thinkingConfig: {
-            thinkingLevel: 'MINIMAL',
-          },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          systemInstruction: {
-            parts: [
-              {
-                text: `${COACH_SYSTEM_INSTRUCTION}\n\nInitial room context: part=${ctx.activePart}, bpm=${ctx.bpm}, keySemitones=${ctx.keySemitones}.`,
-              },
-            ],
-          },
-          tools: [{ functionDeclarations: COACH_TOOL_DECLARATIONS }],
-        };
-
-        const connectedSession = (await ai.live.connect({
-          model: liveModel,
-          config: liveConfig as unknown as NonNullable<
-            Parameters<typeof ai.live.connect>[0]['config']
-          >,
-          callbacks: {
-            onopen: () => {
-              if (!closed) {
-                sendFrame(ws, { type: 'connected', mode: 'live', model: liveModel });
-              }
-            },
-            onmessage: (rawMessage: unknown) => {
-              if (closed) return;
-              const message = (rawMessage ?? {}) as Record<string, unknown>;
-
-              const serverContent = message.serverContent as
-                | {
-                    interrupted?: boolean;
-                    modelTurn?: {
-                      parts?: Array<{
-                        inlineData?: { mimeType?: string; data?: string };
-                        text?: string;
-                      }>;
-                    };
-                    inputTranscription?: { text?: string; finished?: boolean };
-                    outputTranscription?: { text?: string; finished?: boolean };
-                  }
-                | undefined;
-
-              // True barge-in: flush browser audio queue immediately
-              if (serverContent?.interrupted) {
-                sendFrame(ws, { type: 'interrupted' });
-              }
-
-              // Stream 24kHz PCM16 audio output chunks
-              if (serverContent?.modelTurn?.parts) {
-                for (const part of serverContent.modelTurn.parts) {
-                  if (part.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/')) {
-                    sendFrame(ws, { type: 'audio', data: part.inlineData.data });
-                  }
-                }
-              }
-
-              if (serverContent?.inputTranscription?.text) {
-                sendFrame(ws, {
-                  type: 'transcript',
-                  role: 'user',
-                  text: serverContent.inputTranscription.text,
-                  final: Boolean(serverContent.inputTranscription.finished),
-                });
-              }
-
-              if (serverContent?.outputTranscription?.text) {
-                sendFrame(ws, {
-                  type: 'transcript',
-                  role: 'coach',
-                  text: serverContent.outputTranscription.text,
-                  final: Boolean(serverContent.outputTranscription.finished),
-                });
-              }
-
-              // Handle tool calls from Gemini Live
-              const toolCall = message.toolCall as
-                | {
-                    functionCalls?: Array<{
-                      id?: string;
-                      name?: string;
-                      args?: Record<string, unknown>;
-                    }>;
-                  }
-                | undefined;
-
-              if (toolCall?.functionCalls) {
-                for (const fc of toolCall.functionCalls) {
-                  const normalized = normalizeToolCall(fc.name ?? '', fc.args, ctx, fc.id);
-                  if (!normalized) continue;
-
-                  // Forward tool_call to browser UI & audio engine
-                  sendFrame(ws, {
-                    type: 'tool_call',
-                    id: normalized.id,
-                    name: normalized.name,
-                    args: normalized.args,
-                  });
-
-                  // CRITICAL SAFETY INTERCEPT for submit_take:
-                  // NEVER approves in store! Opens Approve Card on client and tells Gemini
-                  // it is awaiting explicit user tap.
-                  if (normalized.name === 'submit_take') {
-                    sendToolResponseOnce(normalized.id, normalized.name, {
-                      status: 'awaiting_user_tap',
-                      note: 'Approve card opened on screen. Only user tap submits.',
-                    });
-                  } else {
-                    // Safety timeout so Gemini Live never stalls if browser skips a tool_result
-                    const timer = setTimeout(() => {
-                      sendToolResponseOnce(normalized.id, normalized.name, {
-                        status: 'ok',
-                      });
-                    }, 8000);
-                    pendingTimeouts.set(normalized.id, timer);
-                  }
-                }
-              }
-            },
-            onerror: (err: unknown) => {
-              const msg = err instanceof Error ? err.message : 'Live session error';
-              console.warn('[liveCoach] Gemini Live error:', msg);
-              sendFrame(ws, { type: 'error', message: msg });
-            },
-            onclose: () => {
-              session = null;
-              if (!closed) {
-                sendFrame(ws, { type: 'connected', mode: 'fallback', model: 'fallback-coach' });
-              }
-            },
-          },
-        })) as unknown as LiveSessionLike;
-
-        session = connectedSession;
-        break;
-      } catch (err) {
-        console.warn(
-          `[liveCoach] Could not connect to "${liveModel}":`,
-          (err as Error).message,
-        );
-      }
-    }
-  }
-
-  if (!session && !closed) {
-    sendFrame(ws, {
-      type: 'connected',
-      mode: 'fallback',
-      model: apiKey ? 'fallback-coach' : 'deterministic-coach-fallback',
-    });
-  }
-
-  // Handle incoming messages from browser WebSocket
-  ws.on('message', async (raw) => {
+  const handleClientFrame = async (frame: LiveClientFrame): Promise<void> => {
     if (closed) return;
-    let frame: LiveClientFrame;
-    try {
-      frame = JSON.parse(String(raw)) as LiveClientFrame;
-    } catch {
-      return;
-    }
 
     if (frame.type === 'context') {
-      ctx = {
-        ...ctx,
-        roomId: frame.roomId || ctx.roomId,
-        activePart: frame.activePart || ctx.activePart,
-        bpm: frame.bpm || ctx.bpm,
-        keySemitones: Number.isFinite(frame.keySemitones) ? frame.keySemitones : ctx.keySemitones,
-        loopStartBar: frame.loopStartBar,
-        loopEndBar: frame.loopEndBar,
-        latestTakeId: frame.latestTakeId ?? ctx.latestTakeId,
-        latestTakeLabel: frame.latestTakeLabel ?? ctx.latestTakeLabel,
-      };
+      applyContextFrame(frame);
       return;
     }
 
@@ -853,5 +730,249 @@ export async function attachLiveCoachSocket(ws: WebSocket, roomId: string): Prom
       }
       sendFrame(ws, { type: 'transcript', role: 'coach', text: fallback.reply, final: true });
     }
+  };
+
+  // Register WS listeners SYNCHRONOUSLY before any await so immediate `onopen` frames
+  // (especially `{ type: 'context' }`) are never dropped.
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+  ws.on('message', (raw) => {
+    if (closed) return;
+    let frame: LiveClientFrame;
+    try {
+      frame = JSON.parse(String(raw)) as LiveClientFrame;
+    } catch {
+      return;
+    }
+
+    if (!ready) {
+      if (frame.type === 'context') {
+        applyContextFrame(frame);
+        return;
+      }
+      if (queuedFrames.length < 64) {
+        queuedFrames.push(frame);
+      }
+      return;
+    }
+
+    void handleClientFrame(frame);
   });
+
+  ctx = await resolveContext(roomId, hasEarlyContext ? earlyContext : undefined);
+  if (hasEarlyContext) {
+    ctx = { ...ctx, ...earlyContext };
+  }
+  if (closed) return;
+
+  const apiKey = getGeminiApiKey();
+  const primaryLiveModel = process.env.GEMINI_LIVE_MODEL?.trim() || 'gemini-4-live';
+  const liveCandidates = Array.from(
+    new Set([primaryLiveModel, 'gemini-2.5-flash-native-audio-preview-12-2025']),
+  );
+
+  if (apiKey) {
+    const ai = new GoogleGenAI({ apiKey });
+
+    for (const liveModel of liveCandidates) {
+      if (closed) return;
+      try {
+        const liveConfig = {
+          responseModalities: [Modality.AUDIO],
+          thinkingConfig: {
+            thinkingLevel: 'MINIMAL',
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction: {
+            parts: [
+              {
+                text: `${COACH_SYSTEM_INSTRUCTION}\n\nInitial room context: part=${ctx.activePart}, bpm=${ctx.bpm}, keySemitones=${ctx.keySemitones}.`,
+              },
+            ],
+          },
+          tools: [{ functionDeclarations: COACH_TOOL_DECLARATIONS }],
+        };
+
+        const connectedSession = (await ai.live.connect({
+          model: liveModel,
+          config: liveConfig as unknown as NonNullable<
+            Parameters<typeof ai.live.connect>[0]['config']
+          >,
+          callbacks: {
+            onopen: () => {
+              if (!closed) {
+                sendFrame(ws, { type: 'connected', mode: 'live', model: liveModel });
+              }
+            },
+            onmessage: (rawMessage: unknown) => {
+              if (closed) return;
+              const message = (rawMessage ?? {}) as Record<string, unknown>;
+
+              const serverContent = message.serverContent as
+                | {
+                    interrupted?: boolean;
+                    turnComplete?: boolean;
+                    generationComplete?: boolean;
+                    modelTurn?: {
+                      parts?: Array<{
+                        inlineData?: { mimeType?: string; data?: string };
+                        text?: string;
+                      }>;
+                    };
+                    inputTranscription?: { text?: string; finished?: boolean };
+                    outputTranscription?: { text?: string; finished?: boolean };
+                  }
+                | undefined;
+
+              // True barge-in: flush browser audio queue immediately, then finalize partial transcripts
+              if (serverContent?.interrupted) {
+                sendFrame(ws, { type: 'interrupted' });
+                flushTranscript('user');
+                flushTranscript('coach');
+              }
+
+              // Stream 24kHz PCM16 audio output chunks
+              if (serverContent?.modelTurn?.parts) {
+                for (const part of serverContent.modelTurn.parts) {
+                  if (part.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/')) {
+                    sendFrame(ws, { type: 'audio', data: part.inlineData.data });
+                  }
+                }
+              }
+
+              // Buffer per-turn input transcription and emit streaming + final flushes cleanly
+              if (serverContent?.inputTranscription) {
+                const { text, finished } = serverContent.inputTranscription;
+                if (text) {
+                  pendingUserTranscript = mergeTranscriptChunk(pendingUserTranscript, text);
+                  if (finished) {
+                    flushTranscript('user');
+                  } else if (pendingUserTranscript.trim()) {
+                    sendFrame(ws, {
+                      type: 'transcript',
+                      role: 'user',
+                      text: pendingUserTranscript.trim(),
+                      final: false,
+                    });
+                  }
+                } else if (finished) {
+                  flushTranscript('user');
+                }
+              }
+
+              // Buffer per-turn output transcription and emit streaming + final flushes cleanly
+              if (serverContent?.outputTranscription) {
+                flushTranscript('user');
+                const { text, finished } = serverContent.outputTranscription;
+                if (text) {
+                  pendingCoachTranscript = mergeTranscriptChunk(pendingCoachTranscript, text);
+                  if (finished) {
+                    flushTranscript('coach');
+                  } else if (pendingCoachTranscript.trim()) {
+                    sendFrame(ws, {
+                      type: 'transcript',
+                      role: 'coach',
+                      text: pendingCoachTranscript.trim(),
+                      final: false,
+                    });
+                  }
+                } else if (finished) {
+                  flushTranscript('coach');
+                }
+              }
+
+              if (serverContent?.turnComplete || serverContent?.generationComplete) {
+                flushTranscript('user');
+                flushTranscript('coach');
+              }
+
+              // Handle tool calls from Gemini Live
+              const toolCall = message.toolCall as
+                | {
+                    functionCalls?: Array<{
+                      id?: string;
+                      name?: string;
+                      args?: Record<string, unknown>;
+                    }>;
+                  }
+                | undefined;
+
+              if (toolCall?.functionCalls) {
+                flushTranscript('user');
+                for (const fc of toolCall.functionCalls) {
+                  const normalized = normalizeToolCall(fc.name ?? '', fc.args, ctx, fc.id);
+                  if (!normalized) continue;
+
+                  // Forward tool_call to browser UI & audio engine
+                  sendFrame(ws, {
+                    type: 'tool_call',
+                    id: normalized.id,
+                    name: normalized.name,
+                    args: normalized.args,
+                  });
+
+                  // CRITICAL SAFETY INTERCEPT for submit_take:
+                  // NEVER approves in store! Opens Approve Card on client and tells Gemini
+                  // it is awaiting explicit user tap.
+                  if (normalized.name === 'submit_take') {
+                    sendToolResponseOnce(normalized.id, normalized.name, {
+                      status: 'awaiting_user_tap',
+                      note: 'Approve card opened on screen. Only user tap submits.',
+                    });
+                  } else {
+                    // Safety timeout so Gemini Live never stalls if browser skips a tool_result
+                    const timer = setTimeout(() => {
+                      sendToolResponseOnce(normalized.id, normalized.name, {
+                        status: 'ok',
+                      });
+                    }, 8000);
+                    pendingTimeouts.set(normalized.id, timer);
+                  }
+                }
+              }
+            },
+            onerror: (err: unknown) => {
+              const msg = err instanceof Error ? err.message : 'Live session error';
+              console.warn('[liveCoach] Gemini Live error:', msg);
+              sendFrame(ws, { type: 'error', message: msg });
+            },
+            onclose: () => {
+              flushTranscript('user');
+              flushTranscript('coach');
+              session = null;
+              if (!closed) {
+                sendFrame(ws, { type: 'connected', mode: 'fallback', model: 'fallback-coach' });
+              }
+            },
+          },
+        })) as unknown as LiveSessionLike;
+
+        session = connectedSession;
+        break;
+      } catch (err) {
+        console.warn(
+          `[liveCoach] Could not connect to "${liveModel}":`,
+          (err as Error).message,
+        );
+      }
+    }
+  }
+
+  if (!session && !closed) {
+    sendFrame(ws, {
+      type: 'connected',
+      mode: 'fallback',
+      model: apiKey ? 'fallback-coach' : 'deterministic-coach-fallback',
+    });
+  }
+
+  // Mark ready and flush any client frames queued while connecting
+  ready = true;
+  if (!closed && queuedFrames.length > 0) {
+    const toDrain = queuedFrames.splice(0, queuedFrames.length);
+    for (const queued of toDrain) {
+      await handleClientFrame(queued);
+    }
+  }
 }

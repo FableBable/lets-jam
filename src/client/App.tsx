@@ -129,10 +129,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     const unsubGuide = guideTrack.onPosition((pos) => setPlaybackPos(pos));
     const unsubMix = mixPlayer.onPosition((pos) => setMixPos(pos));
-    const unsubLyria = lyriaPad.onStatus((status) => {
+    const unsubLyria = lyriaPad.onStatus((status, message) => {
       setLyriaStatus(status);
       if (status === 'unavailable') {
         setLyriaEnabled(false);
+        showToast(message || 'Lyria Christmas pad unavailable (set GEMINI_API_KEY)');
       }
     });
     return () => {
@@ -143,7 +144,7 @@ export const App: React.FC = () => {
       mixPlayer.stopMix();
       lyriaPad.stop();
     };
-  }, []);
+  }, [showToast]);
 
   const approvedTakes = useMemo(
     () => (room?.takes ?? []).filter((t) => t.approved),

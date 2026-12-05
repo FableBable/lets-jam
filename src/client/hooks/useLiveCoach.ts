@@ -12,6 +12,7 @@ export interface CoachTranscriptEntry {
   role: 'user' | 'coach' | 'system';
   text: string;
   ts: number;
+  streaming?: boolean;
 }
 
 export interface LiveCoachContext {
@@ -185,6 +186,77 @@ export function useLiveCoach({
     ]);
   }, []);
 
+  const handleTranscriptChunk = useCallback(
+    (role: 'user' | 'coach', text: string, final?: boolean) => {
+      const isStreaming = final === false;
+      const incoming = text ?? '';
+      const trimmed = incoming.trim();
+
+      setTranscript((prev) => {
+        // Find the most recent in-progress streaming entry for this role
+        let openIdx = -1;
+        for (let i = prev.length - 1; i >= 0; i--) {
+          if (prev[i].role === role && prev[i].streaming) {
+            openIdx = i;
+            break;
+          }
+        }
+
+        if (openIdx !== -1) {
+          const existing = prev[openIdx];
+          let nextText = existing.text;
+          if (trimmed) {
+            if (!isStreaming) {
+              // Final frame may contain the complete buffered transcript or the final delta
+              nextText =
+                trimmed.startsWith(existing.text) || trimmed.length >= existing.text.length
+                  ? trimmed
+                  : `${existing.text}${existing.text.endsWith(' ') || incoming.startsWith(' ') ? '' : ' '}${trimmed}`;
+            } else if (trimmed.startsWith(existing.text)) {
+              nextText = trimmed;
+            } else {
+              const needsSpace =
+                existing.text.length > 0 &&
+                !existing.text.endsWith(' ') &&
+                !incoming.startsWith(' ') &&
+                !/^[.,!?;:'"’-]/.test(trimmed);
+              nextText = `${existing.text}${needsSpace ? ' ' : ''}${trimmed}`;
+            }
+          }
+          const next = [...prev];
+          next[openIdx] = {
+            ...existing,
+            text: nextText,
+            ts: Date.now(),
+            streaming: isStreaming,
+          };
+          return next;
+        }
+
+        if (!trimmed) return prev;
+        return [
+          ...prev.slice(-24),
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            role,
+            text: trimmed,
+            ts: Date.now(),
+            streaming: isStreaming,
+          },
+        ];
+      });
+    },
+    [],
+  );
+
+  const finalizeStreamingEntries = useCallback(() => {
+    setTranscript((prev) =>
+      prev.some((m) => m.streaming)
+        ? prev.map((m) => (m.streaming ? { ...m, streaming: false } : m))
+        : prev,
+    );
+  }, []);
+
   /**
    * True Barge-In: immediately halts & flushes every queued 24kHz Web Audio chunk
    * and cancels any active browser speech synthesis.
@@ -350,11 +422,10 @@ export function useLiveCoach({
           } else if (msg.type === 'interrupted') {
             // TRUE BARGE-IN: immediately flush all queued coach audio!
             flushPlaybackQueue();
+            finalizeStreamingEntries();
             appendMessage('system', 'Barge-in: coach audio flushed');
           } else if (msg.type === 'transcript') {
-            if (msg.final !== false) {
-              appendMessage(msg.role, msg.text);
-            }
+            handleTranscriptChunk(msg.role, msg.text, msg.final);
           } else if (msg.type === 'tool_call') {
             appendMessage('system', `Tool: ${msg.name}(${JSON.stringify(msg.args ?? {})})`);
             const result = await onToolCallRef.current(msg.name, msg.args ?? {});
@@ -390,7 +461,7 @@ export function useLiveCoach({
     } catch {
       setWsState('fallback');
     }
-  }, [appendMessage, enqueuePcm24kAudio, flushPlaybackQueue, stopMicStream]);
+  }, [appendMessage, enqueuePcm24kAudio, finalizeStreamingEntries, flushPlaybackQueue, handleTranscriptChunk, stopMicStream]);
 
   useEffect(() => {
     if (!forceFallback) {
