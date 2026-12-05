@@ -1,0 +1,18 @@
+.lj-settings { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--ui-bg); color: var(--ui-text); }
+.lj-settings__head { flex: none; height: 52px; padding: 0 16px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--ui-border); }
+.lj-settings__head h1 { margin: 0; font-size: 15px; font-weight: 600; }
+.lj-settings__back { height: 30px; padding: 0 10px 0 8px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm);
+  background: none; color: var(--ui-muted); font: inherit; font-size: 13px; cursor: pointer; transition: background var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease); }
+.lj-settings__back:hover { background: var(--ui-h-hover); color: var(--ui-text); }
+.lj-settings__back:focus-visible, .lj-settings__item:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+.lj-settings__body { flex: 1; min-height: 0; display: flex; }
+.lj-settings__nav { flex: none; width: 200px; padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--ui-border); }
+.lj-settings__item { height: 33px; padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 1px solid transparent; border-radius: var(--ui-radius-sm);
+  background: none; color: var(--ui-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease); }
+.lj-settings__item:hover:not(:disabled) { background: var(--ui-h-hover); color: var(--ui-text); }
+.lj-settings__item.is-active { border-color: var(--ui-h-border-strong); color: var(--ui-text); }
+.lj-settings__item:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.lj-settings__scroll { flex: 1; min-width: 0; overflow-y: auto; }
+.lj-settings__col { max-width: 768px; margin: 0 auto; padding: 32px 24px 64px; }

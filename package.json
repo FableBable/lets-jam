@@ -1,7 +1,7 @@
 {
   "name": "lets-jam",
   "version": "1.0.0",
-  "description": "Voice-first remote rehearsal room for a Christmas party band powered by Gemini 4 Live & Tone.js",
+  "description": "A browser jam room for singing with drums and keys, built for a Gemini hackathon",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "midi": "node scripts/generate-midi.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
     "@google-cloud/firestore": "^7.10.0",
     "@google-cloud/storage": "^7.14.0",
     "@google/genai": "^1.0.0",
