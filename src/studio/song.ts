@@ -24,13 +24,21 @@ export const TRACK_META: Record<TrackId, { no: string; name: string; sub: string
   keys: { no: '03', name: 'Keys', sub: 'Sam, live', color: 'var(--ui-success)' },
 };
 
-export interface Chord { bar: number; name: string; notes: number[] }
+export interface Chord {
+  bar: number; name: string; notes: number[];
+  /** Beat inside the bar where the chord starts (default 0) and how many beats it lasts (default a whole bar). */
+  at?: number; len?: number;
+}
 
-/** Chorus chords in G, one per bar (I I I I IV I II7 V7). MIDI notes sit in C3..C5 for the on-screen piano. */
+/**
+ * Chorus chords in G, in order. "Jingle bells, jingle bells, jingle ALL the WAY": G G | G then C on "all" | G on "way".
+ * Then "Oh what fun it is to ride in a one horse open sleigh": C G A7 D7. MIDI notes sit in C3..C5 for the on-screen piano.
+ */
 export const CHORDS: Chord[] = [
   { bar: 1, name: 'G', notes: [55, 59, 62] },
   { bar: 2, name: 'G', notes: [55, 59, 62] },
-  { bar: 3, name: 'G', notes: [55, 59, 62] },
+  { bar: 3, name: 'G', notes: [55, 59, 62], len: 2 },
+  { bar: 3, name: 'C', notes: [60, 64, 67], at: 2, len: 2 },
   { bar: 4, name: 'G', notes: [55, 59, 62] },
   { bar: 5, name: 'C', notes: [60, 64, 67] },
   { bar: 6, name: 'G', notes: [55, 59, 62] },
@@ -110,7 +118,7 @@ export function transposeChord(c: Chord, semitones: number): Chord {
   const rootPc = m ? KEY_NAMES.indexOf(m[1] === 'C#' ? 'Db' : m[1]) : -1;
   const name = m && rootPc >= 0 ? `${KEY_NAMES[(((rootPc + semitones) % 12) + 12) % 12]}${m[2]}` : c.name;
   const notes = c.notes.map((n) => { let v = n + semitones; while (v < 48) v += 12; while (v > 72) v -= 12; return v; }).sort((x, y) => x - y);
-  return { bar: c.bar, name, notes };
+  return { ...c, name, notes };
 }
 
 /** The whole chart in another key. */
@@ -119,9 +127,11 @@ export const chordsFor = (transpose = 0): Chord[] => CHORDS.map((c) => transpose
 /** The chord under a beat, or null outside the take. `transpose` moves it from G to the singer's key. */
 export function chordAtBeat(beat: number, transpose = 0, intro = 0): Chord | null {
   if (beat < 0 || beat >= TAKE_BEATS + intro) return null;
-  // Band intro: G, with the D7 turnaround on the last intro bar to lead the singer in.
-  if (beat < intro) return transposeChord(beat >= intro - BEATS_PER_BAR ? CHORDS[7] : CHORDS[0], transpose);
-  const c = CHORDS[Math.floor((beat - intro) / BEATS_PER_BAR)];
+  // Band intro: the home chord, G, so the singer hears the key before coming in.
+  if (beat < intro) return transposeChord(CHORDS[0], transpose);
+  const sb = beat - intro;
+  let c: Chord | null = null;
+  for (const ch of CHORDS) if ((ch.bar - 1) * BEATS_PER_BAR + (ch.at ?? 0) <= sb) c = ch;
   return c ? transposeChord(c, transpose) : null;
 }
 

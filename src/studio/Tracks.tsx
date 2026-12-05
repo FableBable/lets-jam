@@ -203,10 +203,10 @@ const DrumHits = memo(function DrumHits({ intro }: { intro: number }) {
 const KeysRoll = memo(function KeysRoll({ transpose, intro, keysStart }: { transpose: number; intro: number; keysStart: number }) {
   const song = useMemo(() => chordsFor(transpose), [transpose]);
   const ib = intro / BEATS_PER_BAR;
-  // Intro bars where Sam comes in before the singer: G, then the D7 turnaround.
+  // Intro bars where Sam comes in before the singer: G.
   const vamp = useMemo(() => {
     const out: typeof song = [];
-    for (let b = Math.floor(keysStart / BEATS_PER_BAR); b < ib; b++) out.push({ ...(b === ib - 1 ? song[7] : song[0]), bar: b - ib + 1 });
+    for (let b = Math.floor(keysStart / BEATS_PER_BAR); b < ib; b++) out.push({ ...song[0], bar: b - ib + 1 });
     return out;
   }, [song, ib, keysStart]);
   const chords = intro > 0 ? [...vamp, ...song] : song;
@@ -215,9 +215,9 @@ const KeysRoll = memo(function KeysRoll({ transpose, intro, keysStart }: { trans
   return (
     <svg className="lj-art" width={takeW(intro)} height={REG_H}>
       {chords.map((c) => (
-        <g key={c.bar}>
-          <text className="lj-chord" x={(c.bar - 1 + ib) * BAR_W + 6} y={TAB_H + 9}>{c.name}</text>
-          {c.notes.map((m) => <rect key={m} className="lj-note" x={(c.bar - 1 + ib) * BAR_W + 4} y={ny(m) - 2} width={BAR_W - 8} height={4} rx={2} />)}
+        <g key={`${c.bar}-${c.at ?? 0}`}>
+          <text className="lj-chord" x={(c.bar - 1 + ib) * BAR_W + (c.at ?? 0) * BEAT_W + 6} y={TAB_H + 9}>{c.name}</text>
+          {c.notes.map((m) => <rect key={m} className="lj-note" x={(c.bar - 1 + ib) * BAR_W + (c.at ?? 0) * BEAT_W + 4} y={ny(m) - 2} width={(c.len ?? BEATS_PER_BAR) * BEAT_W - 8} height={4} rx={2} />)}
         </g>
       ))}
     </svg>
