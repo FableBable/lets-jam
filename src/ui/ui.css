@@ -6,7 +6,7 @@
 /* Colour and shape tokens, dark first. The accent is set from the theme settings. */
 :root {
   color-scheme: dark;
-  --ui-accent: #5fd39a;
+  --ui-accent: #f58bb8;
   --ui-accent-contrast: #0b1210;
   --ui-accent-soft: color-mix(in srgb, var(--ui-accent) 16%, transparent);
   --ui-bg: #0e1412; --ui-shell: #121a17; --ui-sidebar: #0b100e; --ui-card: #17211d;

@@ -5,7 +5,7 @@ export type Mode = 'dark' | 'light' | 'system';
 export type AccentId = 'mint' | 'pink' | 'blue' | 'amber' | 'violet';
 export interface AppSettings { appearance: { mode: Mode; accent: AccentId } }
 
-export const DEFAULT_SETTINGS: AppSettings = { appearance: { mode: 'dark', accent: 'mint' } };
+export const DEFAULT_SETTINGS: AppSettings = { appearance: { mode: 'dark', accent: 'pink' } };
 
 export const ACCENTS: Record<AccentId, { name: string; dark: string; light: string }> = {
   mint: { name: 'Mint', dark: '#5fd39a', light: '#1f8a5b' },
@@ -18,7 +18,7 @@ export const ACCENTS: Record<AccentId, { name: string; dark: string; light: stri
 export function normalizeSettings(saved: unknown): AppSettings {
   const a = (saved as Partial<AppSettings> | null)?.appearance;
   const mode: Mode = a?.mode === 'light' || a?.mode === 'system' ? a.mode : 'dark';
-  const accent: AccentId = a?.accent && a.accent in ACCENTS ? a.accent : 'mint';
+  const accent: AccentId = a?.accent && a.accent in ACCENTS ? a.accent : 'pink';
   return { appearance: { mode, accent } };
 }
 
